@@ -67,3 +67,8 @@ coverage/
 
 # Локальная база данных
 service.db
+
+certs/
+*.pem
+src/seed/
+.pytest_cache/
