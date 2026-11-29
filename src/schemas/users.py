@@ -57,14 +57,13 @@ class UserChangeRoleSchema(UserBaseSchema):
 
 
 class UserResponseSchema(UserBaseSchema):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     is_active: bool
     role: UserRoleEnum
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class UserMinResponseSchema(BaseModel):
