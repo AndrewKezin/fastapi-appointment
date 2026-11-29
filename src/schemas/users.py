@@ -4,7 +4,7 @@ import re
 from typing import List, Optional, TYPE_CHECKING
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from enum import Enum
 
 if TYPE_CHECKING:
@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 class UserRoleEnum(Enum):
     USER = "user"
     ADMIN = "admin"
+    MANAGER = "manager"
+    MECHANIC = "mechanic"
 
 
 class UserBaseSchema(BaseModel):
@@ -55,14 +57,13 @@ class UserChangeRoleSchema(UserBaseSchema):
 
 
 class UserResponseSchema(UserBaseSchema):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     is_active: bool
     role: UserRoleEnum
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class UserMinResponseSchema(BaseModel):

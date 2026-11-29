@@ -18,7 +18,7 @@ class AppointmentStatusEnum(Enum):
 class AppointmentBaseSchema(BaseModel):
     scheduled_at: datetime = Field(..., description="Дата и время записи")
     duration_minutes: Optional[int] = Field(
-        None, gte=0, description="Предполагаемая продолжительность работ в минутах"
+        None, ge=0, description="Предполагаемая продолжительность работ в минутах"
     )
     notes: str = Field(
         ..., min_length=5, max_length=500, description="Предполагаемые работы"
@@ -82,5 +82,7 @@ class AppointmentSearchQueryParams(BaseModel):
     @model_validator(mode="after")
     def check_date_range(self) -> "AppointmentSearchQueryParams":
         if self.date_from and self.date_to and self.date_from > self.date_to:
-            raise ValueError("Дата начала периода (date_from) не может быть позже даты окончания (date_to)")
+            raise ValueError(
+                "Дата начала периода (date_from) не может быть позже даты окончания (date_to)"
+            )
         return self
