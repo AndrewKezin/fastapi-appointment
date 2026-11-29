@@ -14,7 +14,7 @@ from src.api.dependencies import (
     CurrentUser,
     SessionDep,
     allow_management,
-    check_car_owner_or_manager,
+    allow_staff,
 )
 
 router = APIRouter(prefix="/cars", tags=["Cars"])
@@ -26,9 +26,13 @@ router = APIRouter(prefix="/cars", tags=["Cars"])
     response_model=CarResponseSchema,
     summary="Создать автомобиль с владельцем",
 )
-async def add_car_with_owner(data: CarCreateSchema, session: SessionDep):
+async def add_car_with_owner(
+    data: CarCreateSchema,
+    current_user: CurrentUser,
+    session: SessionDep,
+):
     service = CarService(session)
-    new_car = await service.add_new_car_with_owner(data)
+    new_car = await service.add_new_car_with_owner(data, current_user)
     return new_car
 
 
@@ -50,7 +54,7 @@ async def get_count_cars(session: SessionDep):
     status_code=status.HTTP_200_OK,
     response_model=List[CarResponseSchema],
     summary="Получить список автомобилей с фильтрацией",
-    dependencies=[Depends(allow_management)],
+    dependencies=[Depends(allow_staff)],
 )
 async def search_cars(
     session: SessionDep,
@@ -83,9 +87,7 @@ async def get_car_by_id_with_owners(
     session: SessionDep,
 ):
     service = CarService(session)
-    car = await service.get_car_by_id_with_owners(car_id)
-    # Если запрос отправляет не владелец авто или не менеджер, то выбросит ошибку
-    check_car_owner_or_manager(car, current_user)
+    car = await service.get_car_by_id_with_owners(car_id, current_user)
     return car
 
 
@@ -96,11 +98,13 @@ async def get_car_by_id_with_owners(
     summary="Обновление данных об автомобиле или сменить/добавить владельца",
 )
 async def update_car(
-    car_id: str, data: CarUpdateSchema, current_user: CurrentUser, session: SessionDep
+    car_id: str,
+    data: CarUpdateSchema,
+    current_user: CurrentUser,
+    session: SessionDep,
 ):
     service = CarService(session)
-    car = await service.update_car(car_id=car_id, data=data)
-    check_car_owner_or_manager(car, current_user)
+    car = await service.update_car(car_id, data, current_user)
     return car
 
 

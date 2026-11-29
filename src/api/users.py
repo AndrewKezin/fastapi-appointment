@@ -7,7 +7,6 @@ from src.models.users import UserModel
 from src.schemas.users import (
     UserCreateSchema,
     UserResponseSchema,
-    UserRoleEnum,
     UserWithCarsResponseSchema,
     UserSearchQueryParams,
     UserUpdateSchema,
@@ -16,8 +15,6 @@ from src.schemas.cars import CarByUserResponseSchema
 from src.services.user_service import UserService
 from src.api.dependencies import (
     allow_management,
-    check_owner_or_managers,
-    forbidden_exc,
     SessionDep,
 )
 
@@ -89,11 +86,8 @@ async def get_user_by_id_with_cars(
     ],  # достает sub из jwt-токена и находит в БД юзера, отправляющего запрос
     session: SessionDep,
 ):
-    # Роут доступен самому пользователю и админу. Если проверка не пройдет, то выкинет ошибку.
-    check_owner_or_managers(user_id, current_user)
-
     service = UserService(session)
-    user = await service.get_user_by_id_with_cars(user_id)
+    user = await service.get_user_by_id_with_cars(user_id, current_user)
     return user
 
 
@@ -109,18 +103,8 @@ async def update_user(
     current_user: Annotated[UserModel, Depends(get_current_active_user)],
     session: SessionDep,
 ):
-    check_owner_or_managers(user_id, current_user)  # только пользователь и менеджеры
-
-    # Защита от привелегий: обычный пользователь не может менять свою роль или статус активности
-    if current_user.role != UserRoleEnum.ADMIN:
-        if (
-            getattr(data, "role", None) is not None
-            or getattr(data, "is_active", None) is not None
-        ):
-            raise forbidden_exc
-
     service = UserService(session)
-    return await service.update_user(user_id=user_id, data=data)
+    return await service.update_user(user_id, data, current_user)
 
 
 @router.delete(
@@ -134,10 +118,8 @@ async def soft_delete_user(
     current_user: Annotated[UserModel, Depends(get_current_active_user)],
     session: SessionDep,
 ):
-    check_owner_or_managers(user_id, current_user)  # только пользователь и менеджеры
-
     service = UserService(session)
-    user = await service.soft_delete_user(user_id)
+    user = await service.soft_delete_user(user_id, current_user)
     return user
 
 
