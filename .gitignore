@@ -67,3 +67,5 @@ coverage/
 
 # Локальная база данных
 service.db
+
+src/seed/
