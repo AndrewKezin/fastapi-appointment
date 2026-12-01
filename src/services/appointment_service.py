@@ -19,8 +19,9 @@ from src.schemas.users import UserRoleEnum
 
 # константы для рейтинга клиентов
 MIN_RATING_FOR_BOOKING = 2.0
-CANCEL_PENALTY = 0.5
-COMPLETE_BONUS = 0.2
+MAX_CANCELLED_COUNT = 2
+CANCEL_RATING_PENALTY = 0.5
+COMPLETE_RATING_BONUS = 0.2
 MAX_ACTIVE_APPOINTMENTS = 2
 
 
@@ -61,6 +62,26 @@ class AppointmentService:
         # Проверка прав: владелец авто, менеджер или админ (выбросит 403 при отказе)
         check_car_owner_or_manager(car, current_user)
 
+        # проверка пользователя на рейтинг и количество отмен записей подряд и активных записей
+        if current_user.role == UserRoleEnum.USER:
+            if (
+                current_user.rating < MIN_RATING_FOR_BOOKING
+                or current_user.cancelled_count >= MAX_CANCELLED_COUNT
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Онлайн-запись недоступна из-за частых отмен. Пожалуйста, запишитесь по телефону через менеджера.",
+                )
+
+            # проверка количества активных записей
+            active_count = await self.repo.count_active_appointments_by_car(data.car_id)
+            if active_count >= MAX_ACTIVE_APPOINTMENTS:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Нельзя создать более {MAX_ACTIVE_APPOINTMENTS} активных записей на один автомобиль",
+                )
+
+        # время выполнения может изменять только менеджер
         if (
             current_user.role in (UserRoleEnum.USER, UserRoleEnum.MECHANIC)
             and "duration_minutes" in data.model_fields_set
@@ -71,7 +92,6 @@ class AppointmentService:
             )
 
         app_data = data.model_dump()
-
         new_appointment = await self.repo.create_appointment(app_data)
 
         if not new_appointment:
@@ -186,7 +206,7 @@ class AppointmentService:
                     UserModel, primary_owner_link.user_id
                 )
                 if owner:
-                    rating = round(min(5.0, owner.rating + COMPLETE_BONUS), 2)
+                    rating = round(min(5.0, owner.rating + COMPLETE_RATING_BONUS), 2)
                     updated_user = await self.user_repo.update_user(
                         owner, {"rating": rating, "cancelled_count": 0}
                     )
@@ -227,7 +247,7 @@ class AppointmentService:
         # если отмена записи юзером, то понизить ему рейтинг и прибавить счетчик отмен записей
         if cancelled_app and current_user.role == UserRoleEnum.USER:
             new_rating = round(
-                max(0.0, current_user.rating - CANCEL_PENALTY), 2
+                max(0.0, current_user.rating - CANCEL_RATING_PENALTY), 2
             )  # рейтинг не может быть отрицательным
             await self.user_repo.update_user(
                 current_user,

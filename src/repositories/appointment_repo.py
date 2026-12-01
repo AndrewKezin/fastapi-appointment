@@ -1,7 +1,6 @@
-from datetime import datetime
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import desc, select, and_
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import selectinload
 
 from src.models.appointments import AppointmentModel
@@ -12,6 +11,16 @@ from src.schemas.appointments import AppointmentStatusEnum, AppointmentSearchQue
 class AppointmentRepository(BaseRepository):
     def __init__(self, session: AsyncSession):
         super().__init__(session)
+
+    async def count_active_appointments_by_car(self, car_id: str) -> int:
+        stmt = select(func.count(AppointmentModel.id)).where(
+            AppointmentModel.car_id == car_id,
+            AppointmentModel.status.in_(
+                [AppointmentStatusEnum.PENDING, AppointmentStatusEnum.CONFIRMED]
+            ),
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one()
 
     async def create_appointment(self, data: dict) -> Optional[AppointmentModel]:
         appointment = AppointmentModel(**data)
