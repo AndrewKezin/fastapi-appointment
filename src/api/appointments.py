@@ -52,13 +52,13 @@ async def create_appointment(
     "/",
     response_model=List[AppointmentResponseSchema],
     summary="Получить список записей с фильтрацией",
-    dependencies=[Depends(allow_staff)],  # доступ только персоналу
 )
 async def get_appointments(
     filters: Annotated[AppointmentSearchQueryParams, Query()],
+    current_user: CurrentUser,
     service: AppointmentService = Depends(get_appointment_service),
 ):
-    return await service.get_appointments(filters)
+    return await service.get_appointments(filters, current_user)
 
 
 @router.get(

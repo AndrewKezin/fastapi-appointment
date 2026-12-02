@@ -9,7 +9,7 @@ from src.auth.deps import (
     get_current_active_user,
     get_current_user_for_refresh,
 )
-from src.schemas.users import UserResponseSchema
+from src.schemas.users import UserResponseSchema, UserWithRatingResponseSchema
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -48,7 +48,7 @@ async def refresh_jwt(
 
 
 # Тестовый маршрут
-@router.post("/me", response_model=UserResponseSchema)
+@router.post("/me", response_model=UserWithRatingResponseSchema)
 async def get_my_profile(
     current_user: Annotated[UserModel, Depends(get_current_active_user)],
 ):

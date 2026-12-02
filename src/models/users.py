@@ -34,8 +34,8 @@ class UserModel(Base):
     role: Mapped[UserRoleEnum] = mapped_column(
         SQLEnum(UserRoleEnum), default=UserRoleEnum.USER, server_default="USER"
     )
-    cancelled_count: Mapped[int | None] = mapped_column(Integer, default=0)
-    rating: Mapped[float | None] = mapped_column(Float, default=5.0)
+    cancelled_count: Mapped[int | None] = mapped_column(Integer, default=0, server_default="0")
+    rating: Mapped[float | None] = mapped_column(Float, default=5.0, server_default="5.0")
     created_at: Mapped[datetime] = mapped_column(default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         default=utcnow, onupdate=utcnow, nullable=False

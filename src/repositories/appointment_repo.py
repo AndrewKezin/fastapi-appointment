@@ -4,6 +4,8 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import selectinload
 
 from src.models.appointments import AppointmentModel
+from src.models.cars import CarModel
+from src.models.ownership import UserCarOwnership
 from src.repositories.base_repo import BaseRepository
 from src.schemas.appointments import AppointmentStatusEnum, AppointmentSearchQueryParams
 
@@ -47,13 +49,23 @@ class AppointmentRepository(BaseRepository):
         return result.scalar_one_or_none()
 
     async def get_app_list(
-        self, filters: AppointmentSearchQueryParams
+        self,
+        filters: AppointmentSearchQueryParams,
+        user_id: Optional[str],
     ) -> List[AppointmentModel]:
-        stmt = (
-            select(AppointmentModel)
-            .options(selectinload(AppointmentModel.car))
-            .order_by(desc(AppointmentModel.scheduled_at))
-        )
+        stmt = select(AppointmentModel).options(selectinload(AppointmentModel.car))
+
+        # запрос делает сам хозяин авто
+        if user_id is not None:
+            stmt = (
+                stmt.join(AppointmentModel.car)
+                .join(CarModel.ownerships)
+                .where(UserCarOwnership.user_id == user_id)
+                .distinct()
+                .order_by(AppointmentModel.scheduled_at)
+            )
+        else:
+            stmt.order_by(desc(AppointmentModel.scheduled_at))
 
         if filters.car_id:
             stmt = stmt.where(AppointmentModel.car_id == filters.car_id)
@@ -78,8 +90,7 @@ class AppointmentRepository(BaseRepository):
             appointment_id = appointment.id  # сохранить id до commit() и expire_all()
 
             await self.session.commit()
-            # сбросить кэш, чтобы при следующий запрос прочитал чистое и актуальное состояние объекта со всеми связями
-            self.session.expire_all()
+            await self.session.refresh(appointment)
             return await self.get_app_by_id(appointment_id)
         except Exception as e:
             await self.session.rollback()

@@ -26,6 +26,7 @@ class CarModel(Base):
     reg_number: Mapped[str] = mapped_column(String(10))
     brand: Mapped[str] = mapped_column(String(50))
     model: Mapped[str] = mapped_column(String(50))
+    mileage: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     year: Mapped[int | None] = mapped_column(Integer, default=None)
     engine_volume: Mapped[float | None] = mapped_column(Float, default=None)
     color: Mapped[str | None] = mapped_column(String(30), default=None)

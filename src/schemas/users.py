@@ -66,6 +66,11 @@ class UserResponseSchema(UserBaseSchema):
     updated_at: datetime
 
 
+class UserWithRatingResponseSchema(UserResponseSchema):
+    cancelled_count: int
+    rating: float
+
+
 class UserMinResponseSchema(BaseModel):
     id: str
     email: EmailStr
@@ -140,3 +145,5 @@ class UserUpdateSchema(BaseModel):
     last_name: Optional[str] = Field(None, min_length=2, max_length=50)
     phone: Optional[str] = Field(None, min_length=10, max_length=15)
     address: Optional[str] = Field(None, min_length=5, max_length=200)
+    cancelled_count: Optional[int] = Field(None, ge=0, le=100)
+    rating: Optional[float] = Field(None, ge=0, le=5.0)

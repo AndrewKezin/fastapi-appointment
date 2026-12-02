@@ -19,7 +19,7 @@ from src.schemas.users import UserRoleEnum
 
 # константы для рейтинга клиентов
 MIN_RATING_FOR_BOOKING = 2.0
-MAX_CANCELLED_COUNT = 2
+MAX_CANCELLED_COUNT = 3
 CANCEL_RATING_PENALTY = 0.5
 COMPLETE_RATING_BONUS = 0.2
 MAX_ACTIVE_APPOINTMENTS = 2
@@ -111,9 +111,16 @@ class AppointmentService:
         return appointment
 
     async def get_appointments(
-        self, filters: AppointmentSearchQueryParams
+        self,
+        filters: AppointmentSearchQueryParams,
+        current_user: UserModel,
     ) -> List[AppointmentModel]:
-        result = await self.repo.get_app_list(filters)
+        # если запрашивает обычный клиент, то ограничиваем выборку его автомобилями
+        user_id_filter = None
+        if current_user.role == UserRoleEnum.USER:
+            user_id_filter = current_user.id
+
+        result = await self.repo.get_app_list(filters, user_id=user_id_filter)
 
         return result
 
@@ -183,14 +190,8 @@ class AppointmentService:
                     detail="Механик не может изменить время выполнения работ",
                 )
 
-        updated_app = await self.repo.update_appointment(appointment, update_data)
-        if not updated_app:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Не удалось обновить запись",
-            )
-
-        # если ремонт закончен, повысить рейтинг клиента и сбросить счетчик отмен записей
+        # находим владельца авто (до коммита, пока car.ownerships в памяти)
+        primary_owner_id: str | None = None
         if update_data.get("status") == AppointmentStatusEnum.COMPLETED:
             # находим основного владельца машины, или первого по списку, если основного нет
             primary_owner_link = next(
@@ -202,19 +203,28 @@ class AppointmentService:
                 car.ownerships[0] if car.ownerships else None,
             )
             if primary_owner_link:
-                owner = await self.user_repo.get_by_id(
-                    UserModel, primary_owner_link.user_id
+                primary_owner_id = primary_owner_link.user_id
+
+        updated_app = await self.repo.update_appointment(appointment, update_data)
+        if not updated_app:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Не удалось обновить запись",
+            )
+
+        # если ремонт закончен, повысить рейтинг клиента и сбросить счетчик отмен записей
+        if primary_owner_id:
+            owner = await self.user_repo.get_by_id(UserModel, primary_owner_id)
+            if owner:
+                rating = round(min(5.0, owner.rating + COMPLETE_RATING_BONUS), 2)
+                updated_user = await self.user_repo.update_user(
+                    owner, {"rating": rating, "cancelled_count": 0}
                 )
-                if owner:
-                    rating = round(min(5.0, owner.rating + COMPLETE_RATING_BONUS), 2)
-                    updated_user = await self.user_repo.update_user(
-                        owner, {"rating": rating, "cancelled_count": 0}
+                if updated_user is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail="Произошла ошибка при обновлении данных пользователя",
                     )
-                    if updated_user is None:
-                        raise HTTPException(
-                            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                            detail="Произошла ошибка при обновлении данных пользователя",
-                        )
 
         return updated_app
 
@@ -240,6 +250,10 @@ class AppointmentService:
                 detail="Запись уже подтверждена. Для отмены обратитесь к менеджеру техцентра",
             )
 
+        # Читаем текущие значения ДО коммита в update_appointment
+        old_cancelled_count = current_user.cancelled_count
+        old_rating = current_user.rating
+
         cancelled_app = await self.repo.update_appointment(
             appointment, {"status": AppointmentStatusEnum.CANCELLED}
         )
@@ -247,12 +261,12 @@ class AppointmentService:
         # если отмена записи юзером, то понизить ему рейтинг и прибавить счетчик отмен записей
         if cancelled_app and current_user.role == UserRoleEnum.USER:
             new_rating = round(
-                max(0.0, current_user.rating - CANCEL_RATING_PENALTY), 2
+                max(0.0, old_rating - CANCEL_RATING_PENALTY), 2
             )  # рейтинг не может быть отрицательным
             await self.user_repo.update_user(
                 current_user,
                 {
-                    "cancelled_count": current_user.cancelled_count + 1,
+                    "cancelled_count": old_cancelled_count + 1,
                     "rating": new_rating,
                 },
             )
